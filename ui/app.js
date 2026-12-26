@@ -615,3 +615,9 @@ document.addEventListener("click", (e) => {
   }
 });
 send("hello");
+setTimeout(() => {
+  if (!s.phase && !mini && main.querySelector(".empty")) {
+    main.innerHTML = '<div class="lobby"><h2>还在等待本机服务</h2><p class="sub">如果系统正在询问项目目录访问权限，请先核对应用与文件夹。若没有弹窗，请退出并在普通开发目录运行“安装或修复”。</p></div>';
+    send("hello");
+  }
+}, 8000);

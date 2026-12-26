@@ -185,10 +185,23 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
       WKUserScript(
         source: "window.floating=" + (isMini ? "true" : "false"), injectionTime: .atDocumentStart,
         forMainFrameOnly: true))
+    // Keep the signed interface in memory. WebKit never needs access to the checkout.
+    func content(_ name: String) -> String? {
+      guard let url = Bundle.main.resourceURL?.appendingPathComponent(name) else { return nil }
+      return try? String(contentsOf: url, encoding: .utf8)
+    }
+    guard let html = content("index.html"), let css = content("style.css"),
+      let script = content("app.js")
+    else {
+      let failure = WKWebView(frame: .zero, configuration: c)
+      failure.loadHTMLString("<meta charset='utf-8'><p>应用资源缺失，请从项目目录运行安装或修复。</p>", baseURL: nil)
+      return failure
+    }
+    c.userContentController.addUserScript(
+      WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
     let v = WKWebView(frame: .zero, configuration: c)
     v.navigationDelegate = self
-    let folder = root.appendingPathComponent("ui")
-    v.loadFileURL(folder.appendingPathComponent("index.html"), allowingReadAccessTo: folder)
+    v.loadHTMLString(html.replacingOccurrences(of: "/* meeting-ui */", with: css), baseURL: nil)
     return v
   }
   func webView(
@@ -196,9 +209,8 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
   ) {
     decisionHandler(
-      navigationAction.request.url?.standardizedFileURL.path
-        == root.appendingPathComponent("ui/index.html").path
-        && navigationAction.request.url?.isFileURL == true ? .allow : .cancel)
+      navigationAction.targetFrame?.isMainFrame == true
+        && navigationAction.request.url?.absoluteString == "about:blank" ? .allow : .cancel)
   }
   func choose(_ d: Dict) {
     let p = NSOpenPanel()
