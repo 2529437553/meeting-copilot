@@ -15,7 +15,7 @@ swiftc -swift-version 5 src/Mac.swift -o "$tmp/MeetingCopilot"
 plutil -lint src/Info.plist
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp src/Info.plist "$app/Contents/Info.plist"
-cp ui/index.html ui/style.css ui/app.js "$app/Contents/Resources/"
+cp ui/index.html ui/style.css ui/minutes.js ui/app.js "$app/Contents/Resources/"
 cp "$tmp/AppIcon.icns" "$app/Contents/Resources/AppIcon.icns"
 mv -f "$tmp/MeetingCopilot" "$app/Contents/MacOS/MeetingCopilot"
 codesign --force --sign - --identifier local.meeting.copilot "$app"

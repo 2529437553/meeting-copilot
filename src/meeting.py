@@ -1,6 +1,7 @@
 """Deterministic local checks, validated model deltas and human review state."""
 
 from library import now, safe
+from grounding import grounded
 import re
 
 
@@ -68,6 +69,14 @@ def amount(s):
     return {u: (number(n), n + u) for n, u in NUM.findall(s)}
 
 
+def duplicate_records(s):
+    # Repeated measurements/questions do not imply duplicate database records.
+    return match(
+        r"(?:重复|去重).{0,8}(?:导入|记录|商品|订单|行数据|提交|写入|入库|单据|上传|表格|客户资料|SKU)|(?:导入|记录|商品|订单|行数据|提交|写入|入库|单据|上传|表格|客户资料|SKU).{0,8}(?:重复|去重)",
+        s,
+    )
+
+
 def topic(s):
     if match("审批|审核|直接发布|一键发布|直接上架|发布方式|发布权限|发布流程", s):
         return "发布审批"
@@ -75,7 +84,7 @@ def topic(s):
         return "数量与上限"
     if match("演示|上线|交付时间|交付日期", s):
         return "交付安排"
-    if match("重复|去重", s):
+    if duplicate_records(s):
         return "重复处理"
     return s.strip()[:36]
 
@@ -174,7 +183,7 @@ def local(events, ev):
         pending = tag == "待补" or (
             tag in ("", "要点")
             and match(
-                "定不了|确认不了|确认不下来|再问|要问|回去问|待.{0,8}确认|等.{0,8}回复|再确认|还要核对|没(?:有)?确认|尚未确认|未确认",
+                "定不了|确认不了|确认不下来|再问|我要问.{1,10}(?:才能|再定|再答复)|回去问|待.{0,8}确认|等.{0,8}回复|再确认|还要核对|没(?:有)?确认|尚未确认|未确认",
                 s,
             )
         )
@@ -198,7 +207,7 @@ def local(events, ev):
         if pending:
             k = (
                 "重复处理"
-                if match("重复|去重", s)
+                if duplicate_records(s)
                 else next((q for q, x in reversed(issues.items()) if x["state"] == "now"), "待补资料")
             )
             item(k, "后续由谁补充规则和样例，预计何时回复？", s, state="waiting")
@@ -242,7 +251,7 @@ def local(events, ev):
                     "演示与正式交付需要分开确认。",
                     hist,
                 )
-        if match("重复|去重", s) and not pending:
+        if duplicate_records(s) and not pending:
             if strong and match("跳过|覆盖|拒绝|保留|拦截|合并", s):
                 resolve("重复处理")
             elif not strong:
@@ -260,7 +269,8 @@ def local(events, ev):
             not pending
             and not strong
             and not any(eid in q["refs"] for q in issues.values())
-            and match("怎么办|怎么处理|如何|还是|怎么验收|谁来|[?？]$", s)
+            and len(s) <= 86
+            and match("怎么办|怎么处理|如何|还是.{0,18}(?:吗|呢|[?？])$|怎么验收|谁来|[?？]$", s)
         ):
             item(
                 "规则确认·" + clean(s)[:10],
@@ -276,7 +286,7 @@ def local(events, ev):
             and not match("照旧|确认|决定|还是|只[是做生成]|按原|定为|就按|维持|仅|没定|先不|务必", s)
         ):
             strong = False
-        if pending or strong or tag == "暂缓":
+        if (pending and (tag == "待补" or len(s) <= 80)) or strong or tag == "暂缓":
             kind = "待补" if pending else ("暂缓" if holds else "决定")
             summary = summarize(s, who, kind)
             if match("上线.{0,5}(未定|没定|另定|待定)", s):
@@ -323,6 +333,18 @@ def validate(result, packet):
             or not set(f["refs"]) <= ids
         ):
             raise ValueError
+    source = {e["id"]: e["text"] for e in packet["recent"] + packet["new"]}
+    for key in ("issues", "facts"):
+        fields = ("question", "key", "reason") if key == "issues" else ("text",)
+        result[key] = [
+            row
+            for row in result[key]
+            if grounded(
+                " ".join(row[f] for f in fields),
+                "｜".join(source.get(ref, "") for ref in row["refs"]),
+                quantities=False,
+            )
+        ]
     return result
 
 
@@ -493,12 +515,12 @@ def docs(name, events, evidence, qs, fs, gaps, kept):
         for q in qs
     )
     tests = bullets(
-        "[ ] "
-        + q["key"]
-        + " ｜ "
-        + samples.get(q["key"], "请提供一条典型输入和一条异常输入，核对预期输出及失败恢复。")
-        for q in qs
-        if q["state"] != "ignored"
+        (
+            "[ ] " + q["key"] + " ｜ " + samples[q["key"]]
+            for q in qs
+            if q["state"] != "ignored" and q["key"] in samples
+        ),
+        "没有适用的固定样例。结合会议纪要中的具体行动核对，执行前请确认预期结果。",
     )
     audio = bullets(
         e["id"] + " · " + e["stamp"] + " · " + e["speaker"]

@@ -115,6 +115,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
   var buf = Data()
   var live = false, hidden = false, minimized = false, urgent = false, closing = false,
     miniReady = false
+  var unsaved = false, organizing = false
   var last: Dict?
   var hot: EventHotKeyRef?
   var session = ""
@@ -155,6 +156,10 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     }
     if let s = d["state"] as? Dict {
       let was = live
+      let review = s["post"] as? Dict
+      let after = s["phase"] as? String == "after"
+      unsaved = after && (s["exported"] as? Bool != true || review?["unsaved"] as? Bool == true)
+      organizing = after && review?["running"] as? Bool == true
       live = s["phase"] as? String == "live"
       if was != live { minimized = false }
       session = s["session"] as? String ?? ""
@@ -191,14 +196,15 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
       return try? String(contentsOf: url, encoding: .utf8)
     }
     guard let html = content("index.html"), let css = content("style.css"),
-      let script = content("app.js")
+      let minutes = content("minutes.js"), let script = content("app.js")
     else {
       let failure = WKWebView(frame: .zero, configuration: c)
       failure.loadHTMLString("<meta charset='utf-8'><p>应用资源缺失，请从项目目录运行安装或修复。</p>", baseURL: nil)
       return failure
     }
     c.userContentController.addUserScript(
-      WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+      WKUserScript(
+        source: minutes + "\n" + script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
     let v = WKWebView(frame: .zero, configuration: c)
     v.navigationDelegate = self
     v.loadHTMLString(html.replacingOccurrences(of: "/* meeting-ui */", with: css), baseURL: nil)
@@ -430,7 +436,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     if live {
       let a = NSAlert()
       a.messageText = "会议仍在记录"
-      a.informativeText = "结束并生成两份本地草稿后退出？"
+      a.informativeText = "结束并保存本机摘记和草稿后退出？这不会启动会后云端整理。"
       a.addButton(withTitle: "结束并退出")
       a.addButton(withTitle: "继续会议")
       if a.runModal() == .alertFirstButtonReturn {
@@ -438,6 +444,20 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         send(["op": "finish", "pid": pid, "session": session])
       }
       return .terminateCancel
+    }
+    if unsaved || organizing {
+      let a = NSAlert()
+      a.messageText = unsaved ? "有未保存的会议内容" : "会议纪要还在整理"
+      a.informativeText = unsaved
+        ? "退出会丢失未写入磁盘的结果。请先回到会议，重试保存或复制需要的内容。"
+        : "本机草稿已经保存。现在退出会停止整理，未保留逐字稿的会议将无法再次整理。"
+      a.addButton(withTitle: "返回会议")
+      let quit = a.addButton(withTitle: unsaved ? "放弃未保存内容并退出" : "停止并退出")
+      quit.hasDestructiveAction = true
+      if a.runModal() != .alertSecondButtonReturn {
+        restore()
+        return .terminateCancel
+      }
     }
     closing = true
     mic.stop()

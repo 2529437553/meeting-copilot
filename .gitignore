@@ -40,3 +40,14 @@ fixtures/演练结果/
 内部变更与验收.md
 本场逐字稿.json
 用量与延迟.json
+本机摘记.md
+会议纪要*.md
+MeetingCopilot/
+*.txt
+*.jsonl
+*.mov
+*.mp3
+*.aac
+*.mp4
+*.flac
+!requirements.txt

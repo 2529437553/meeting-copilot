@@ -51,7 +51,7 @@ class Core(unittest.TestCase):
         self.assertFalse(self.active())
         self.assertEqual(c.stats["calls"], 0)
         c.finish()
-        self.assertEqual(len(list(c.meetingPath.glob("*.md"))), 2)
+        self.assertEqual(len(list(c.meetingPath.glob("*.md"))), 3)
         self.assertFalse((c.meetingPath / "本场逐字稿.json").exists())
         client, internal = c.reports
         for s in ("仓库", "五十件", "演示", "未定"):

@@ -95,7 +95,7 @@ function home() {
   const busy = s.busyLib;
   main.innerHTML = `<div class="lobby">
  <div class="mast"><div class="recordmark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
- <div><h1>新会议</h1><div class="date">${date}</div></div><div class="flex"></div>${btn("help", "使用说明", "ghost sm")}</div>
+ <div><h1>新会议</h1><div class="date">${date}</div></div><div class="flex"></div>${btn("history", "历史会议", "ghost sm", "", busy)}${btn("help", "使用说明", "ghost sm")}</div>
  <div class="picker">
  <div class="line"><label for="project">项目</label>
  <select class="flex" id="project" ${busy ? "disabled" : ""}>${opt("", "临时会议", s.pid)}${s.projects.map((p) => opt(p.id, p.name, s.pid)).join("")}</select>
@@ -169,14 +169,14 @@ function prepare(mode) {
     demo ? "演练店铺甲 · 虚构示例" : (s.name || "临时会议") + " · " + src[mode],
     `<div class="stack">
  ${demo ? `<p>七条虚构发言按到达顺序输入，不读取你的项目资料。</p><select id="demoMode">${opt("step", "逐句推进 · 首句立即出现", mode)}${opt("timed", "按原间隔回放 · 首句 12 秒，全部 167 秒", mode)}</select>` : `<input id="title" placeholder="本次会议主题（可选）" value="${h(savedTitle)}">`}
- <div class="note">默认仅在本机做有限的规则判断，场次结束自动生成两份本地草稿。分享屏幕请只共享业务窗口，按 ⌥⌘K 隐藏或恢复助手。</div>
+ <div class="note">默认保留本机摘记和两份草稿。散会时可用 Codex 通读全场生成纪要。分享屏幕请只共享业务窗口，按 ⌥⌘K 隐藏或恢复助手。</div>
  ${audio ? check("consent", mode === "mic" ? "已取得参会人同意录音和本机转写，且组织允许。原音不另存，多人身份待核。" : "已取得参会人同意接收本场实时转写。原音及原稿由飞书管理。") : ""}
  ${check("cloud", "启用 Codex 语义分析 · 使用当前 ChatGPT 订阅额度")}
- <div id="scope" class="note" hidden><p>仅发送新增发言、发言人、必要前文、问题状态及相关摘要。云端处理遵循账号的数据策略。原始文件、目录和音频不发送。</p>
+ <div id="scope" class="note" hidden><p>会中发送新增发言、发言人、必要前文、问题状态及相关摘要。选择“结束并用 Codex 整理”还会另发一次本场过滤后的发言全文、编号和手动标记。云端处理遵循账号的数据策略。原始文件、目录和音频不发送。</p>
  <div class="refs">${demo ? "虚构资料包括每批上限、发布前审批及演示安排。" : ev.map((e) => `<p class="evline">${h(e.id + " · " + e.date + " · " + e.kind + "　" + e.text)}</p>`).join("") || "无历史资料"}</div>
  ${check("reviewed", demo ? "同意发送这些虚构资料和发言" : "已核对上述范围，取得了相关人员的云端分析许可")}
  ${check("eco", "省额度 · 只在关键变化、手动分析和散会前判断")}</div>
- ${check("keep", "结束后额外保留完整逐字稿（默认仅存草稿和统计）")}
+ ${check("keep", "额外保留逐字稿，便于重开核对。手记要点、草稿和统计默认保留")}
  <small>未获录音或转写同意时请使用手动记要点，勿粘贴敏感信息。</small></div>
  <div class="foot">${btn("close", "取消", "ghost")}${btn("start", demo ? "开始演练" : "开始会议", "primary", mode)}</div>`,
   );
@@ -228,7 +228,7 @@ function showCheck() {
     `<div class="stack"><div class="note"><h3>${h(s.closing)}</h3></div><small>先核对再念。未确认的范围、日期和处理规则不能代客户决定。</small>
  ${s.busy ? "<small>Codex 分析中，当前显示本机版本…</small>" : ""}
  <div class="refs">${qrows(s.issues.filter((q) => !["ignored", "resolved"].includes(q.state))) || "<small>没有待追问项。</small>"}</div>
- <div class="space">${btn("copySpeech", "复制话术")}${btn("end", "结束并整理", "primary")}</div></div>`,
+ <div>${btn("copySpeech", "复制话术")}</div>${ending()}</div>`,
   );
 }
 function stats() {
@@ -310,10 +310,6 @@ function live() {
   if (["note", "speaker", "tag"].includes(focus)) $("#" + focus)?.focus();
   if (modal === "check") showCheck();
 }
-function after() {
-  main.innerHTML = `<div class="after"><header><div class="flex"><h2 class="ell">${h(s.name)}　·　会后整理</h2><small>${s.exported ? "已保存在本机 · 未发送" : "写入失败，请重试"}</small></div>${s.exported ? btn("folder", "打开文件夹") : btn("retry", "重试保存")}${btn("home", "返回首页", "primary")}</header><div class="space" style="margin-top:22px"><div class="tabbar">${btn("tab", "客户确认稿", tab === 0 ? "active" : "", "0")}${btn("tab", "内部变更与验收", tab === 1 ? "active" : "", "1")}</div><div class="actions">${btn("compare", "比对 TXT / SRT", "sm")}${btn("discard", "清除本场…", "sm danger", "", !s.exported)}</div></div>
- <div class="report section"><pre>${h(s.reports[tab])}</pre></div><footer>请先核对草稿再自行发送。${s.keep ? "逐字稿已单独保留。" : "返回首页后释放完整稿，需比对请现在导入。"}清除本地记录不影响飞书或云端。</footer></div>`;
-}
 function edit(id) {
   const e = s.events.find((r) => r.id === id);
   if (!e) return;
@@ -341,6 +337,10 @@ window.receive = (d) => {
   if (d.devices) {
     devices = d.devices;
     if (s.phase === "home") home();
+    return;
+  }
+  if (d.history) {
+    if (!mini && s.phase === "home" && s.pid === d.pid) showHistory(d.history);
     return;
   }
   if (d.diff) {
@@ -431,7 +431,7 @@ document.addEventListener("click", (e) => {
         "本场设置",
         `<div class="stack"><div class="sub">${stats()}</div>
  <div class="space"><span>高优先级追问</span>${btn("mini", suspended ? "显示悬浮窗" : "收起悬浮窗", "sm")}</div>
- ${s.cloud ? `<div class="space"><span>省额度模式</span>${btn("economy", s.mode ? "关闭" : "开启", "sm")}</div><div class="space"><span>切换为仅本机，本场无法再开启</span>${btn("offline", "停用云端", "sm danger")}</div>` : '<p class="sub">只在本机做规则判断。下次可从首页的会议设置启用 Codex。</p>'}
+ ${s.cloud ? `<div class="space"><span>省额度模式</span>${btn("economy", s.mode ? "关闭" : "开启", "sm")}</div><div class="space"><span>停止会中云端分析，本场无法恢复</span>${btn("offline", "停用云端", "sm danger")}</div>` : '<p class="sub">仅本机规则判断。散会后可单独选择用 Codex 整理。</p>'}
  <p class="sub">只共享业务窗口。⌥⌘K 隐藏或恢复两窗，采集仍会继续。</p>${s.gaps.map((g) => '<p class="sub">' + h(g) + "</p>").join("")}</div>`,
       );
       break;
@@ -449,7 +449,7 @@ document.addEventListener("click", (e) => {
       dialog(
         "help",
         "使用说明",
-        `<div class="stack"><p><b>先演练</b>　试用示例，点“下一句”，观察审批、数量和演示时间的变化。也可以打开按原间隔回放。</p><p><b>会前</b>　独立创建项目，打开会前简报。导入脱敏资料，检查启用条目及快照版本。</p><p><b>会中</b>　选好来源，点击开始。需要云端分析或保留原稿，点“会议设置”。已问不等于已答。⌥⌘K 隐藏或恢复两窗，暂停才会停止采集和推理。</p><p><b>会后</b>　先核对话术，再结束。打开文件夹可编辑 Markdown 草稿。清除操作将工具记录移入废纸篓，不删除原资料或云端内容。</p><p class="note">本地规则仅识别部分风险。复杂语义建议经同意后启用 Codex。真实飞书和现场拾音仍需在你的环境中联调。</p>${btn("temporary", "查看临时会议记录", "sm")}</div>`,
+        `<div class="stack"><p><b>先演练</b>　试用示例，点“下一句”，观察审批、数量和演示时间的变化。也可以打开按原间隔回放。</p><p><b>会前</b>　独立创建项目，打开会前简报。导入脱敏资料，检查启用条目及快照版本。</p><p><b>会中</b>　选好来源，点击开始。需要云端分析或保留原稿，点“会议设置”。已问不等于已答。⌥⌘K 隐藏或恢复两窗，暂停才会停止采集和推理。</p><p><b>会后</b>　点“结束并用 Codex 整理”生成全场纪要，点时间可查看原话。也可先存本机，再排除误听词句后整理。保留逐字稿的场次可从“历史会议”重开。清除操作将工具记录移入废纸篓，不删除原资料或云端内容。</p><p class="note">本地规则仅识别部分风险。复杂语义建议经同意后启用 Codex。飞书实会转写仍待验证。</p>${btn("temporary", "查看临时会议记录", "sm")}</div>`,
       );
       break;
     case "new":
@@ -582,11 +582,30 @@ document.addEventListener("click", (e) => {
       send("copy", { text: s.closing });
       notice("已复制到本机剪贴板");
       break;
+    case "history":
+      send("check", { mode: "history" });
+      break;
+    case "openSaved":
+      send("check", { mode: "open", key: v });
+      break;
+    case "organize":
+      reviewScope();
+      break;
+    case "confirmMinutes":
+      submitScope();
+      break;
+    case "quote":
+      showSources(v);
+      break;
+    case "endFull":
+      close();
+      send("finish", { organize: true, reviewed: true });
+      break;
     case "finish":
       dialog(
         "finish",
-        "结束并生成草稿？",
-        `<p>立即停止采集和推理，按当前已收到的内容整理，不发送给任何人。${s.busy || s.waiting ? "仍有未完成的分析，未返回的结果不会写入。" : ""}</p>${foot("结束并整理", "end")}`,
+        "结束这场会议？",
+        `<p>立即停止采集和会中分析，先保存本机摘记和草稿。${s.busy || s.waiting ? "仍有未完成的分析，未返回的结果不会写入。" : ""}</p>${ending()}`,
       );
       break;
     case "end":

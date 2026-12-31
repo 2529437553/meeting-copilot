@@ -922,3 +922,154 @@ dialog {
     grid-template-columns: minmax(0, 1fr) minmax(300px, 1fr);
   }
 }
+
+/* Meeting reader */
+.after {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  height: 100vh;
+  padding: 21px 26px 13px;
+}
+.after header {
+  flex: none;
+}
+.after header h2 {
+  margin-bottom: 3px;
+}
+.after .report {
+  margin: 0;
+  height: auto;
+  min-height: 0;
+  flex: 1;
+  padding: 26px 34px 38px;
+  scroll-padding-top: 16px;
+}
+.after footer {
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+  color: var(--dim);
+}
+.after .postNav button {
+  font-size: 13px;
+}
+.minutes {
+  max-width: 740px;
+  margin: 0 auto;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.minutes h1 {
+  font-size: 23px;
+  font-weight: 650;
+  margin-bottom: 2px;
+  letter-spacing: 0;
+}
+.dateline,
+.annotation {
+  color: #626773;
+  font-size: 12.5px;
+  line-height: 1.6;
+  letter-spacing: 0;
+}
+.minutes .annotation:last-child {
+  padding-top: 18px;
+  border-top: 1px solid #eee;
+  margin-top: 26px;
+}
+.minutes h3.subhead {
+  font-size: 17px;
+  color: #191d24;
+  margin: 25px 0 11px;
+  border-top: 1px solid #e9eaee;
+  padding-top: 19px;
+  letter-spacing: 0;
+}
+.minutes h3.subhead:first-of-type {
+  border: 0;
+  margin-top: 16px;
+  padding: 0;
+}
+.subhead span {
+  font-variant-numeric: tabular-nums;
+  padding-right: 10px;
+  font-size: 13px;
+  color: #48658d;
+  font-weight: 500;
+}
+.minutes p.point {
+  margin: 0 0 13px;
+  color: #30343c;
+  font-size: 15px;
+  line-height: 1.78;
+}
+.minutes .point b {
+  font-weight: 630;
+  display: inline;
+  margin-right: 7px;
+  color: #191c21;
+}
+.minutes .point.lead {
+  border-left: 3px solid #387add;
+  padding-left: 14px;
+  margin: 10px 0 21px;
+}
+button.stamp.ghost {
+  font-size: 12px;
+  color: #1b5db2;
+  background: #f0f5fd;
+  border-radius: 5px;
+  padding: 1px 6px;
+  margin: 0 0 0 6px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  vertical-align: 1px;
+}
+.sourceLine,
+.past {
+  overflow-wrap: anywhere;
+  padding: 12px 0;
+  border-top: 1px solid #eceef2;
+}
+.sourceLine p {
+  margin: 5px 0 0;
+  line-height: 1.75;
+  font-size: 15px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.past {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  text-align: left;
+  padding: 13px 14px;
+  white-space: normal;
+}
+.scopeScroll {
+  max-height: 180px;
+  padding: 14px;
+  background: #f6f7f9;
+  overflow: auto;
+  margin-top: 10px;
+  user-select: text;
+  -webkit-user-select: text;
+  overflow-wrap: anywhere;
+}
+.scopeScroll label + label {
+  margin-top: 14px;
+}
+.scopeScroll .check span {
+  user-select: text;
+  -webkit-user-select: text;
+}
+.postError {
+  color: #8a3d1d;
+  font-size: 13px;
+  padding: 8px 10px;
+  background: #fff2e3;
+  border-radius: 7px;
+}

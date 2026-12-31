@@ -20,7 +20,10 @@ from library import (
 )
 from pathlib import Path
 import base64, queue, threading, sys, time, datetime, json, uuid, os
+import tempfile, shutil
 from analyst import Analyst, Unavailable
+import archive, minutes
+from postmeeting import PostMeeting
 from feishu import Feed, FeedFailure, active
 
 
@@ -90,6 +93,7 @@ class Controller:
         self.meetingPath = None
         self.capture = ""
         self.stale = []
+        self.post = None
 
     def msg(self, text):
         self.out(dict(notice=text))
@@ -120,6 +124,9 @@ class Controller:
     def home(self, pid=None):
         if self.phase == "live":
             raise ValueError("请先结束当前会议")
+        if self.post:
+            self.post.stop()
+        self.post = None
         self.phase = "home"
         self.session = ""
         self.reports = []
@@ -165,6 +172,22 @@ class Controller:
                     for x in (self.project or {}).get("evidence", [])
                 ],
             )
+        elif self.phase == "after":
+            d.update(
+                title=self.title,
+                events=self.events,
+                total=len(self.events),
+                keep=self.keep,
+                reports=self.reports,
+                exported=bool(self.meetingPath),
+                post=self.post.view(self.events),
+                stats=self.stats,
+                cloud=False,
+                busy=False,
+                paused=False,
+                issues=[],
+                facts=[],
+            )
         else:
             cited = {i for q in self.issues for i in q["history"]}
             d.update(
@@ -189,8 +212,6 @@ class Controller:
                 closing=speech(self.issues, self.facts),
                 version=self.version,
             )
-            if self.phase == "after":
-                d.update(reports=self.reports, exported=bool(self.meetingPath))
         self.out(dict(state=d))
 
     def interruptAnalysis(self):
@@ -206,6 +227,8 @@ class Controller:
         self.force = False
 
     def cancel(self):
+        if self.post:
+            self.post.stop()
         self.generation += 1
         if self.stop:
             self.stop.set()
@@ -555,7 +578,7 @@ class Controller:
             self.out(dict(micStop=True))
         self.state()
 
-    def finish(self):
+    def finish(self, options=None):
         if self.phase != "live":
             return
         self.cancel()
@@ -574,27 +597,72 @@ class Controller:
                 self.keep,
             )
         )
+        day = now()[:10]
+        notes = minutes.local_notes(self.events, self.facts, self.issues, day, self.gaps, self.keep)
+        self.post = PostMeeting(day, notes)
         self.export()
+        # Native quit, Feishu meeting end, and plain stop always take the local path.
+        if (
+            self.meetingPath
+            and self.enabled
+            and options
+            and options.get("organize") is True
+            and options.get("reviewed") is True
+        ):
+            self.post.start(self.events, options, self.q, bg)
+            self.state()
+
+    def reopen(self, key):
+        root, reports, events, gaps, notes, saved = archive.read_session(self.pid, key)
+        day = key[:10]
+        if not notes:
+            notes = (
+                minutes.local_notes(events, [], [], day, gaps, bool(events))
+                if events
+                else "# 历史会议\n\n未保留完整稿。可查看已存草稿。"
+            )
+        self.session = uuid.uuid4().hex
+        self.phase = "after"
+        self.events = events
+        self.keep = bool(events)
+        self.meetingPath = root
+        self.reports = reports
+        self.gaps = gaps
+        self.stats = {}
+        self.title = reports[1].split("\n", 1)[0].removeprefix("# ").removesuffix(" · 内部变更与验收")
+        self.post = PostMeeting(day, notes, saved, history=True)
+        self.state()
 
     def export(self):
         if self.meetingPath:
+            self.post.save(self.pid, self.meetingPath)
+            self.state()
             return
-        base = DATA / self.pid if self.pid in ("demo", "temporary") else folder(self.pid)
-        target = base / now()[:10] / self.session
-        tmp = target.with_name("." + self.session)
+        tmp = None
         try:
-            if base.is_symlink() or target.parent.is_symlink() or DATA.is_symlink():
+            target = archive.base(self.pid) / self.post.day / self.session
+            if target.parent.is_symlink() or target.exists() or target.is_symlink():
                 raise OSError()
-            tmp.mkdir(mode=0o700, parents=True, exist_ok=True)
-            for f, t in zip(["客户确认稿.md", "内部变更与验收.md"], self.reports):
+            target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            tmp = Path(tempfile.mkdtemp(prefix="." + self.session + "-", dir=target.parent))
+            atomic(tmp / archive.NOTES, self.post.local)
+            for f, t in zip(archive.REPORTS, self.reports):
                 atomic(tmp / f, t)
             if self.keep:
-                write(tmp / "本场逐字稿.json", self.events)
+                write(tmp / archive.RECORD, self.events)
             write(tmp / "用量与延迟.json", self.stats)
             tmp.rename(target)
+            tmp = None
             self.meetingPath = target
-        except OSError:
+            self.post.save(self.pid, target)
+        except (OSError, ValueError):
             self.msg("本地写入失败，内容仍在窗口，请检查磁盘后重试")
+        finally:
+            if tmp is not None:
+                try:
+                    shutil.rmtree(tmp)
+                except OSError:
+                    self.msg("本场未保存，暂存目录未清理，请检查会议目录权限")
         self.state()
 
     def handle(self, x):
@@ -618,6 +686,11 @@ class Controller:
             elif x["job"] == "compare":
                 self.out(dict(diff=x["value"]))
             self.state()
+            return
+        if op == "_minutes":
+            if self.phase == "after" and self.post.complete(x, self.events, self.gaps, self.keep):
+                self.post.save(self.pid, self.meetingPath)
+                self.state()
             return
         if op == "_analyzed":
             return self.done(x)
@@ -651,6 +724,10 @@ class Controller:
         if self.phase == "home":
             if self.busyLib:
                 return self.msg("正在读取，请稍候")
+            if op == "check" and x.get("mode") == "history":
+                return self.out(dict(history=archive.recent(self.pid), pid=self.pid))
+            if op == "check" and x.get("mode") == "open":
+                return self.reopen(x["key"])
             if op == "new":
                 return self.home(create(x["name"])["id"])
             if op == "select":
@@ -685,6 +762,14 @@ class Controller:
                 else:
                     self.msg("还没有临时会议记录")
         elif self.phase == "after":
+            if op == "analyze" and x.get("mode") == "minutes":
+                if not self.meetingPath:
+                    raise ValueError("请先保存本场记录")
+                self.post.start(self.events, x, self.q, bg)
+            if op == "offline":
+                self.post.stop()
+            if op in ("home", "discard") and (not self.meetingPath or self.post.agent or self.post.unsaved):
+                return self.msg("请先停止整理或保存纪要")
             if op == "retry":
                 return self.export()
             if op == "folder" and self.meetingPath:
@@ -698,7 +783,7 @@ class Controller:
                 return self.home("" if self.pid in ("demo", "temporary") else self.pid)
         else:
             if op == "finish":
-                return self.finish()
+                return self.finish(x)
             if op == "pause":
                 return self.pause()
             if self.paused:
